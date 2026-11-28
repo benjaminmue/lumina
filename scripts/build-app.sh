@@ -79,8 +79,37 @@ echo "==> Bette libwebp ein"
 FRAMEWORKS="$APP/Contents/Frameworks"
 mkdir -p "$FRAMEWORKS"
 
+# Lumina dekodiert beliebige Dateien mit dieser Bibliothek, eine alte Version mit
+# bekannter Lücke (CVE-2023-4863, behoben in 1.3.2) darf nicht ins Bundle. Die
+# Untergrenze ist der Stand beim letzten Anheben; Homebrew liefert immer die
+# neueste Version, ein älterer Stand heisst also: Runner oder Rechner veraltet.
+WEBP_MIN_VERSION="1.6.0"
+
+# Vergleicht zwei Versionen major.minor.patch numerisch, wahr wenn $1 >= $2.
+version_at_least() {
+    local IFS=.
+    local -a have=($1) need=($2)
+    local i
+    for i in 0 1 2; do
+        (( 10#${have[i]:-0} > 10#${need[i]:-0} )) && return 0
+        (( 10#${have[i]:-0} < 10#${need[i]:-0} )) && return 1
+    done
+    return 0
+}
+
 WEBP_LIB="$(brew --prefix webp 2>/dev/null)/lib"
 if [[ -d "$WEBP_LIB" ]]; then
+    WEBP_VERSION="$(awk '/^Version:/ {print $2}' "$WEBP_LIB/pkgconfig/libwebp.pc" 2>/dev/null || true)"
+    if [[ ! "$WEBP_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+        echo "Fehler: Version von libwebp nicht lesbar ($WEBP_LIB/pkgconfig/libwebp.pc)" >&2
+        exit 1
+    fi
+    if ! version_at_least "$WEBP_VERSION" "$WEBP_MIN_VERSION"; then
+        echo "Fehler: libwebp $WEBP_VERSION ist älter als $WEBP_MIN_VERSION, zuerst 'brew upgrade webp'" >&2
+        exit 1
+    fi
+    echo "    libwebp $WEBP_VERSION (mindestens $WEBP_MIN_VERSION)"
+
     # libwebpdemux referenziert libwebp und libsharpyuv bereits über @rpath,
     # es genügt also, alle drei neben das Programm zu legen.
     for name in libwebpdemux.2.dylib libwebp.7.dylib libsharpyuv.0.dylib; do

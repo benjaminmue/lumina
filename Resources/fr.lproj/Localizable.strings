@@ -47,8 +47,6 @@
 "Follow the system" = "Suivre le système";
 "From the start" = "Depuis le début";
 "General" = "Général";
-"GitHub answered with error %lld." = "GitHub a répondu avec l’erreur %lld.";
-"GitHub received too many requests. Please try again later." = "GitHub a reçu trop de requêtes. Réessayez plus tard.";
 "Hard cut" = "Coupe franche";
 "Hard cuts, no zoom, no repeat" = "Coupes franches, sans zoom, sans répétition";
 "Hide" = "Masquer";
@@ -136,10 +134,8 @@
 "Stops the screen saver or sleep from interrupting a running slideshow" = "Empêche l’économiseur d’écran ou la veille d’interrompre un diaporama en cours";
 "Strong" = "Fort";
 "Subtle" = "Discret";
-"The answer from GitHub could not be read." = "La réponse de GitHub n’a pas pu être lue.";
 "The images stay on disk, only the selection is lost." = "Les images restent sur le disque, seule la sélection est perdue.";
 "The menu bar changes after the next restart." = "La barre des menus change au prochain démarrage.";
-"There is no release yet." = "Il n’y a pas encore de version publiée.";
 "Time per image" = "Durée par image";
 "Transition" = "Transition";
 "Transition duration" = "Durée de la transition";

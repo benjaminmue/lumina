@@ -660,52 +660,6 @@ final class SemanticVersionTests: XCTestCase {
     }
 }
 
-final class UpdateCheckerParsingTests: XCTestCase {
-
-    private let sample = """
-    {
-      "tag_name": "v1.3.0",
-      "html_url": "https://github.com/benjaminmue/lumina/releases/tag/v1.3.0",
-      "published_at": "2026-08-23T19:30:00Z",
-      "body": "Neue Übergänge",
-      "assets": [
-        {"name": "source.zip", "browser_download_url": "https://example.com/source.zip"},
-        {"name": "Lumina-1.3.0.dmg", "browser_download_url": "https://example.com/Lumina-1.3.0.dmg"}
-      ]
-    }
-    """.data(using: .utf8)!
-
-    func testParsesRelease() throws {
-        let info = try XCTUnwrap(UpdateChecker.parse(sample))
-        XCTAssertEqual(info.version, SemanticVersion(major: 1, minor: 3, patch: 0))
-        XCTAssertEqual(info.tag, "v1.3.0")
-        XCTAssertEqual(info.notes, "Neue Übergänge")
-        XCTAssertNotNil(info.publishedAt)
-    }
-
-    /// Von mehreren Anhängseln ist nur das Disk-Image interessant.
-    func testPicksTheDiskImageAsset() throws {
-        let info = try XCTUnwrap(UpdateChecker.parse(sample))
-        XCTAssertEqual(info.downloadURL?.lastPathComponent, "Lumina-1.3.0.dmg")
-    }
-
-    func testReleaseWithoutAssetsStillParses() throws {
-        let json = """
-        {"tag_name": "v1.0.0", "html_url": "https://example.com/r", "assets": []}
-        """.data(using: .utf8)!
-        let info = try XCTUnwrap(UpdateChecker.parse(json))
-        XCTAssertNil(info.downloadURL)
-        XCTAssertNil(info.notes)
-    }
-
-    func testRejectsUnusableResponses() {
-        XCTAssertNil(UpdateChecker.parse(Data("nicht json".utf8)))
-        // Ohne brauchbaren Tag ist die Antwort wertlos.
-        XCTAssertNil(UpdateChecker.parse(Data(#"{"tag_name": "nightly", "html_url": "https://x.y"}"#.utf8)))
-        XCTAssertNil(UpdateChecker.parse(Data(#"{"html_url": "https://x.y"}"#.utf8)))
-    }
-}
-
 final class AppPreferencesTests: XCTestCase {
 
     func testDecodingToleratesMissingFields() throws {
