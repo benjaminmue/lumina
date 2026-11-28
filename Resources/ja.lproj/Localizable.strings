@@ -47,8 +47,6 @@
 "Follow the system" = "システムに従う";
 "From the start" = "最初から";
 "General" = "一般";
-"GitHub answered with error %lld." = "GitHub がエラー %lld を返しました。";
-"GitHub received too many requests. Please try again later." = "GitHub へのリクエストが多すぎます。しばらくしてからお試しください。";
 "Hard cut" = "カット";
 "Hard cuts, no zoom, no repeat" = "カット切り替え、ズームなし、繰り返しなし";
 "Hide" = "隠す";
@@ -136,10 +134,8 @@
 "Stops the screen saver or sleep from interrupting a running slideshow" = "再生中にスクリーンセーバやスリープで中断されないようにします";
 "Strong" = "強";
 "Subtle" = "弱";
-"The answer from GitHub could not be read." = "GitHub からの応答を読み取れませんでした。";
 "The images stay on disk, only the selection is lost." = "画像はディスクに残ります。失われるのは選んだ組み合わせだけです。";
 "The menu bar changes after the next restart." = "メニューバーは次回起動時に切り替わります。";
-"There is no release yet." = "まだリリースがありません。";
 "Time per image" = "1 枚あたりの表示時間";
 "Transition" = "切り替え効果";
 "Transition duration" = "切り替えの長さ";

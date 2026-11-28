@@ -15,15 +15,53 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install libwebp
         run: brew install webp
 
+      - name: Determine version
+        id: version
+        # Die Eingabe kommt über env in den Schritt, nie als Text ins Skript, und
+        # muss eine reine Versionsnummer sein. Bei workflow_dispatch ist
+        # GITHUB_REF_NAME der Branch ("main"), nicht die Version.
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            if [ -n "${INPUT_VERSION:-}" ] && [ "$INPUT_VERSION" != "$VERSION" ]; then
+              echo "::error::Die eingegebene Version passt nicht zum Tag $GITHUB_REF_NAME."
+              exit 1
+            fi
+          else
+            VERSION="${INPUT_VERSION:-}"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Keine gültige Version (erwartet 1.2.3)."
+            exit 1
+          fi
+          # Das DMG trägt die Version aus Info.plist im Namen; weicht sie ab,
+          # findet der Signierschritt seine Datei nicht oder signiert die falsche.
+          PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          if [ "$VERSION" != "$PLIST_VERSION" ]; then
+            echo "::error::Version $VERSION, Info.plist sagt $PLIST_VERSION."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Install dmgbuild
         # Schreibt das Fenster-Layout direkt ins .DS_Store. Über den Finder ginge
-        # es hier nicht: auf dem Runner läuft keiner.
-        run: pipx install dmgbuild
+        # es hier nicht: auf dem Runner läuft keiner. Version und Hash jedes
+        # Pakets sind festgelegt, weil dieser Job später den Signaturschlüssel hält.
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --disable-pip-version-check --require-hashes --only-binary=:all: \
+            -r scripts/dmgbuild-requirements.txt
+          echo "$RUNNER_TEMP/dmgbuild/bin" >> "$GITHUB_PATH"
 
       - name: Test
         run: swift test
@@ -34,7 +72,9 @@ jobs:
       - name: Sign update and write appcast
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
             echo "::error::SPARKLE_PRIVATE_KEY fehlt. Ohne Signatur lehnt Sparkle jedes Update ab."
             exit 1
@@ -44,16 +84,13 @@ jobs:
           printf '%s' "$SPARKLE_PRIVATE_KEY" > "$KEYFILE"
           trap 'rm -f "$KEYFILE"' EXIT
 
-          VERSION="${GITHUB_REF_NAME#v}"
-          [ -z "$VERSION" ] && VERSION="${{ github.event.inputs.version }}"
           ./scripts/make-appcast.sh "dist/Lumina-$VERSION.dmg" "$KEYFILE"
 
       - name: Collect release notes
-        id: notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          [ -z "$VERSION" ] && VERSION="${{ github.event.inputs.version }}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
           # Abschnitt der Version aus dem Changelog schneiden.
           awk -v v="## $VERSION" '
             $0 ~ "^" v { found = 1; next }
@@ -76,12 +113,16 @@ jobs:
         run: cp dist/Lumina-*.dmg dist/Lumina.dmg
 
       - name: Publish
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
+          # Bei workflow_dispatch gibt es keinen Tag-Ref; Tag und Commit kommen
+          # deshalb ausdrücklich aus der geprüften Version und dem gebauten Stand.
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
           # Der Feed muss mit ins Release: die App fragt ihn unter
           # releases/latest/download/appcast.xml ab.
           files: |
             dist/*.dmg
             dist/appcast.xml
           body_path: release-notes.md
-          name: Lumina ${{ steps.notes.outputs.version }}
+          name: Lumina ${{ steps.version.outputs.version }}

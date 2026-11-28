@@ -47,8 +47,6 @@
 "Follow the system" = "Follow the system";
 "From the start" = "From the start";
 "General" = "General";
-"GitHub answered with error %lld." = "GitHub answered with error %lld.";
-"GitHub received too many requests. Please try again later." = "GitHub received too many requests. Please try again later.";
 "Hard cut" = "Hard cut";
 "Hard cuts, no zoom, no repeat" = "Hard cuts, no zoom, no repeat";
 "Hide" = "Hide";
@@ -136,10 +134,8 @@
 "Stops the screen saver or sleep from interrupting a running slideshow" = "Stops the screen saver or sleep from interrupting a running slideshow";
 "Strong" = "Strong";
 "Subtle" = "Subtle";
-"The answer from GitHub could not be read." = "The answer from GitHub could not be read.";
 "The images stay on disk, only the selection is lost." = "The images stay on disk, only the selection is lost.";
 "The menu bar changes after the next restart." = "The menu bar changes after the next restart.";
-"There is no release yet." = "There is no release yet.";
 "Time per image" = "Time per image";
 "Transition" = "Transition";
 "Transition duration" = "Transition duration";
