@@ -176,6 +176,40 @@ swift scripts/make-icon.swift       # regenerates Resources/AppIcon.icns
 There is no Xcode project. `build-app.sh` compiles with SwiftPM and assembles the bundle itself,
 including the libwebp dylibs, so the installed app does not depend on Homebrew.
 
+## Releasing
+
+Pushing a tag `v1.2.3` (or running the Release workflow by hand with the version) starts
+`.github/workflows/release.yml`. The version must match `CFBundleShortVersionString` in
+`Resources/Info.plist`, and `CHANGELOG.md` should have a `## 1.2.3` section.
+
+The workflow has two jobs, so the Sparkle signing key never shares a runner with
+third-party build tooling:
+
+1. `build` checks out the code, installs libwebp and the hash-pinned dmgbuild, runs the
+   tests and builds `Lumina-<version>.dmg`. It records the image's SHA256 as a job output
+   and uploads the image as an artifact. It has read-only repository access and no secrets.
+2. `sign-and-publish` runs in the `release` environment, so it waits for approval. It checks
+   out the same commit for the scripts and the changelog, downloads the image, verifies it
+   against the SHA256 from `build`, downloads Sparkle's `sign_update` from the release
+   archive pinned in `scripts/sparkle-tools.pin`, signs the image, writes `appcast.xml` and
+   publishes the GitHub release. It installs nothing else and is the only job that sees
+   `SPARKLE_PRIVATE_KEY`.
+
+When Dependabot raises Sparkle, CI fails until `scripts/sparkle-tools.pin` carries the new
+version and the `checksum` from Sparkle's `Package.swift` for that tag.
+
+One-time repository setup (needs to be in place before the next release):
+
+1. Settings > Environments > New environment `release`.
+2. In `release`: Required reviewers: `benjaminmue`. Deployment branches and tags: Selected,
+   add the tag rule `v*` and the branch `main` (manual runs).
+3. In `release`: Environment secrets > add `SPARKLE_PRIVATE_KEY` with the private key.
+4. Settings > Secrets and variables > Actions: delete the repository secret
+   `SPARKLE_PRIVATE_KEY`, so only the approved job can read it.
+
+GitHub creates a missing environment on first use without any protection, so step 1 and 2
+have to happen before the workflow runs again.
+
 ## Layout
 
 ```

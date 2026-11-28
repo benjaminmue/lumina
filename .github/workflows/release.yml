@@ -9,53 +9,48 @@ on:
         description: "Version, z.B. 1.2.0"
         required: true
 
+# Kein Recht ohne Grund: jeder Job nennt seine eigenen.
+permissions: {}
+
+# Zwei Läufe gleichzeitig würden sich Release und appcast.xml gegenseitig überschreiben.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
+  # Baut und testet. Dieser Job führt Fremdcode aus (Homebrew, PyPI, Compiler-
+  # Plugins) und sieht deshalb weder den Signaturschlüssel noch ein Schreibrecht.
+  build:
     runs-on: macos-15
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      dmg_sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install libwebp
         run: brew install webp
 
       - name: Determine version
         id: version
-        # Die Eingabe kommt über env in den Schritt, nie als Text ins Skript, und
-        # muss eine reine Versionsnummer sein. Bei workflow_dispatch ist
-        # GITHUB_REF_NAME der Branch ("main"), nicht die Version.
+        # Die Eingabe kommt über env in den Schritt, nie als Text ins Skript.
         env:
           INPUT_VERSION: ${{ inputs.version }}
           REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "$REF_TYPE" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-            if [ -n "${INPUT_VERSION:-}" ] && [ "$INPUT_VERSION" != "$VERSION" ]; then
-              echo "::error::Die eingegebene Version passt nicht zum Tag $GITHUB_REF_NAME."
-              exit 1
-            fi
-          else
-            VERSION="${INPUT_VERSION:-}"
-          fi
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Keine gültige Version (erwartet 1.2.3)."
-            exit 1
-          fi
-          # Das DMG trägt die Version aus Info.plist im Namen; weicht sie ab,
-          # findet der Signierschritt seine Datei nicht oder signiert die falsche.
-          PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
-          if [ "$VERSION" != "$PLIST_VERSION" ]; then
-            echo "::error::Version $VERSION, Info.plist sagt $PLIST_VERSION."
-            exit 1
-          fi
+          VERSION="$(./scripts/release-version.sh)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install dmgbuild
         # Schreibt das Fenster-Layout direkt ins .DS_Store. Über den Finder ginge
         # es hier nicht: auf dem Runner läuft keiner. Version und Hash jedes
-        # Pakets sind festgelegt, weil dieser Job später den Signaturschlüssel hält.
+        # Pakets sind festgelegt.
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/dmgbuild"
@@ -69,20 +64,101 @@ jobs:
       - name: Build DMG
         run: ./scripts/make-dmg.sh
 
+      - name: Record checksum
+        id: digest
+        # Der Signier-Job prüft das heruntergeladene Image gegen diesen Wert.
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          SHA256="$(shasum -a 256 "dist/Lumina-$VERSION.dmg" | awk '{ print $1 }')"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "Lumina-$VERSION.dmg SHA256 $SHA256" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: lumina-dmg
+          path: dist/Lumina-${{ steps.version.outputs.version }}.dmg
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0  # das Image ist bereits komprimiert
+
+  # Signiert und veröffentlicht. Läuft erst nach Freigabe im Environment
+  # "release" und hält als einziger Job den Sparkle-Schlüssel. Hier wird nichts
+  # installiert und nichts gebaut: Skripte und Changelog kommen aus dem
+  # Git-Stand, sign_update mit fester Prüfsumme von Sparkle, vom Bau-Job nur das
+  # Disk-Image, geprüft gegen dessen SHA256.
+  sign-and-publish:
+    needs: build
+    runs-on: macos-15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          BUILD_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="$(./scripts/release-version.sh)"
+          if [ "$VERSION" != "$BUILD_VERSION" ]; then
+            echo "::error::Bau-Job meldet Version $BUILD_VERSION, erwartet $VERSION."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: lumina-dmg
+          path: dist
+
+      - name: Verify checksum
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.dmg_sha256 }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Keine gültige Prüfsumme vom Bau-Job."
+            exit 1
+          fi
+          # Genau ein Image, sonst landet Unsigniertes mit im Release.
+          FOUND="$(find dist -mindepth 1 -maxdepth 1 -print)"
+          if [ "$FOUND" != "dist/Lumina-$VERSION.dmg" ]; then
+            echo "::error::Unerwarteter Inhalt im Artefakt: $FOUND"
+            exit 1
+          fi
+          echo "$EXPECTED_SHA256  dist/Lumina-$VERSION.dmg" | shasum -a 256 -c -
+
+      - name: Fetch sign_update
+        id: sparkle
+        run: |
+          set -euo pipefail
+          echo "path=$(./scripts/fetch-sign-update.sh "$RUNNER_TEMP/sparkle")" >> "$GITHUB_OUTPUT"
+
       - name: Sign update and write appcast
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          SPARKLE_SIGN_UPDATE: ${{ steps.sparkle.outputs.path }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
-            echo "::error::SPARKLE_PRIVATE_KEY fehlt. Ohne Signatur lehnt Sparkle jedes Update ab."
+            echo "::error::SPARKLE_PRIVATE_KEY fehlt im Environment release. Ohne Signatur lehnt Sparkle jedes Update ab."
             exit 1
           fi
           # Der Schlüssel liegt nur für diesen Schritt auf der Platte.
           KEYFILE="$(mktemp)"
-          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$KEYFILE"
           trap 'rm -f "$KEYFILE"' EXIT
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$KEYFILE"
 
           ./scripts/make-appcast.sh "dist/Lumina-$VERSION.dmg" "$KEYFILE"
 
