@@ -5,7 +5,9 @@
 #   ./scripts/make-appcast.sh dist/Lumina-1.3.0.dmg [schluesseldatei]
 #
 # Ohne Schlüsseldatei nimmt sign_update den Schlüssel aus der Keychain; im CI wird
-# er als Datei übergeben. Der Feed wird bewusst selbst geschrieben statt mit
+# er als Datei übergeben. SPARKLE_SIGN_UPDATE zeigt auf ein bestimmtes sign_update;
+# ohne die Variable kommt es aus .build/artifacts. Der Signier-Job im CI baut nicht
+# und lädt das Programm mit scripts/fetch-sign-update.sh. Der Feed wird bewusst selbst geschrieben statt mit
 # generate_appcast: das liefert für einzelne Disk-Images keine Signatur ins XML,
 # und ohne Signatur weist Sparkle das Update zu Recht ab.
 set -euo pipefail
@@ -17,13 +19,15 @@ DMG="${1:-}"
 KEYFILE="${2:-}"
 [[ -f "$DMG" ]] || { echo "Disk-Image fehlt: $DMG" >&2; exit 1; }
 
-APP="$ROOT/dist/Lumina.app"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
-MINIMUM="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
+# build-app.sh kopiert Info.plist unverändert ins Bundle. Gelesen wird die Quelle,
+# weil der Signier-Job nur das Disk-Image bekommt, kein dist/Lumina.app.
+PLIST="$ROOT/Resources/Info.plist"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
+BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
+MINIMUM="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")"
 
-SIGN="$(find "$ROOT/.build/artifacts" -maxdepth 6 -type f -name sign_update 2>/dev/null | head -1)"
-[[ -n "$SIGN" ]] || { echo "sign_update nicht gefunden, erst 'swift build' laufen lassen" >&2; exit 1; }
+SIGN="${SPARKLE_SIGN_UPDATE:-$(find "$ROOT/.build/artifacts" -maxdepth 6 -type f -name sign_update 2>/dev/null | head -1)}"
+[[ -x "$SIGN" ]] || { echo "sign_update nicht gefunden (${SIGN:-.build/artifacts}), erst 'swift build' laufen lassen" >&2; exit 1; }
 
 echo "==> Signiere $DMG"
 if [[ -n "$KEYFILE" ]]; then

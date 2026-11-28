@@ -15,6 +15,11 @@ jobs:
       - name: Install libwebp
         run: brew install webp
 
+      - name: Check Sparkle signing tool pin
+        # Der Signier-Job im Release lädt sign_update mit fester Prüfsumme. Hebt
+        # Dependabot Sparkle an, soll das hier auffallen und nicht erst beim Release.
+        run: ./scripts/fetch-sign-update.sh "$RUNNER_TEMP/sparkle"
+
       - name: Show toolchain
         run: swift --version
 

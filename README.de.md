@@ -114,6 +114,10 @@ swift test                          # 85 Unit-Tests (XCTest braucht Xcode)
 Ohne libwebp scheitert der Build. Die Bibliothek wird ins Bundle kopiert, die fertige App
 braucht Homebrew also nicht.
 
+Veröffentlicht wird über einen Tag `v1.2.3`. Bauen und Signieren laufen in getrennten Jobs,
+der Sparkle-Schlüssel liegt nur im freigabepflichtigen Environment `release`. Ablauf und
+einmalige Einrichtung: [Releasing](README.md#releasing).
+
 ## Bekannte Eigenheiten
 
 - Die Ken-Burns-Fahrt läuft bei Pause bis zu ihrem Endpunkt weiter und bleibt dann stehen.

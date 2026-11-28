@@ -1,0 +1,11 @@
+# Sparkle-Werkzeuge für den Signier-Job (sign_update).
+#
+# Der Signier-Job baut nicht und hat darum kein .build/artifacts. Er lädt das
+# Archiv, das SwiftPM für Sparkle verwendet, und prüft es gegen diese Prüfsumme.
+# Sie ist dieselbe, die Sparkles Package.swift für die Version als checksum
+# angibt. Hebt Dependabot Sparkle an, schlägt CI fehl, bis beide Zeilen auf die
+# neue Version und deren checksum aus
+# https://github.com/sparkle-project/Sparkle/blob/<version>/Package.swift
+# gesetzt sind.
+SPARKLE_VERSION=2.10.0
+SPARKLE_ZIP_SHA256=17e28312b8e18ab7cdbbe09a6fb28cc55a5479ec6c371dbc07cdecd2a14fd959
